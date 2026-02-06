@@ -1,0 +1,2817 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, shrink-to-fit=no">
+    <title>ChatApp - মেসেজিং অ্যাপ</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.3/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        
+        * {
+            -webkit-tap-highlight-color: transparent;
+            -webkit-touch-callout: none;
+            box-sizing: border-box;
+        }
+        
+        body { 
+            font-family: 'Inter', sans-serif; 
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            position: fixed;
+            width: 100%;
+            height: 100%;
+            touch-action: pan-x pan-y;
+        }
+        
+        /* Mobile fix */
+        @media (max-width: 768px) {
+            html, body {
+                height: 100% !important;
+                width: 100% !important;
+                position: fixed !important;
+                overflow: hidden !important;
+            }
+            
+            input, textarea, select {
+                font-size: 16px !important;
+            }
+            
+            /* Prevent zoom on iOS */
+            input[type="text"],
+            input[type="email"],
+            input[type="password"],
+            textarea {
+                transform: scale(1);
+                font-size: 16px !important;
+            }
+            
+            /* Larger touch targets */
+            button, [role="button"] {
+                min-height: 44px;
+                min-width: 44px;
+            }
+        }
+        
+        /* Chat bubble animations */
+        .chat-bubble { 
+            animation: fadeIn 0.3s ease-in-out; 
+        }
+        
+        @keyframes fadeIn { 
+            from { opacity: 0; transform: translateY(10px); } 
+            to { opacity: 1; transform: translateY(0); } 
+        }
+        
+        .typing-indicator span { 
+            animation: blink 1.4s infinite; 
+        }
+        
+        .typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
+        .typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
+        
+        @keyframes blink { 
+            0%, 60%, 100% { opacity: 0.3; } 
+            30% { opacity: 1; } 
+        }
+        
+        /* Custom scrollbar */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 4px;
+        }
+        
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 2px;
+        }
+        
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #c1c1c1;
+            border-radius: 2px;
+        }
+        
+        /* Hide scrollbar for Chrome, Safari and Opera */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        
+        /* Hide scrollbar for IE, Edge and Firefox */
+        .no-scrollbar {
+            -ms-overflow-style: none;  /* IE and Edge */
+            scrollbar-width: none;  /* Firefox */
+        }
+        
+        /* Status indicator */
+        .status-online {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            background-color: #10B981;
+            border-radius: 50%;
+            margin-right: 6px;
+        }
+        
+        .status-offline {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            background-color: #9CA3AF;
+            border-radius: 50%;
+            margin-right: 6px;
+        }
+        
+        /* Badge */
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 20px;
+            height: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            border-radius: 10px;
+            padding: 0 6px;
+        }
+        
+        .badge-blue {
+            background-color: #3B82F6;
+            color: white;
+        }
+        
+        .badge-red {
+            background-color: #EF4444;
+            color: white;
+        }
+        
+        .badge-green {
+            background-color: #10B981;
+            color: white;
+        }
+        
+        /* Tab styles */
+        .tab-active {
+            border-bottom: 3px solid #3B82F6;
+            color: #3B82F6;
+        }
+        
+        /* Profile styles */
+        .profile-avatar {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        
+        .profile-cover {
+            height: 150px;
+            background: linear-gradient(rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.3)), 
+                        url('https://images.unsplash.com/photo-1519681393784-d120267933ba?ixlib=rb-1.2.1&auto=format&fit=crop&w=1000&q=80');
+            background-size: cover;
+            background-position: center;
+        }
+        
+        /* Post styles */
+        .post-card {
+            transition: transform 0.2s;
+        }
+        
+        .post-card:hover {
+            transform: translateY(-2px);
+        }
+        
+        /* Like button animation */
+        .like-btn:hover {
+            transform: scale(1.1);
+        }
+        
+        .like-btn.active {
+            color: #EF4444;
+        }
+        
+        /* Modal styles */
+        .modal-overlay {
+            background: rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(4px);
+        }
+        
+        /* Shimmer effect for loading */
+        .shimmer {
+            background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+            background-size: 200% 100%;
+            animation: shimmer 1.5s infinite;
+        }
+        
+        @keyframes shimmer {
+            0% { background-position: -200% 0; }
+            100% { background-position: 200% 0; }
+        }
+        
+        /* Profile action buttons */
+        .profile-action-btn {
+            transition: all 0.3s ease;
+        }
+        
+        .profile-action-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <div id="app" class="h-screen w-screen overflow-hidden">
+        <!-- Login/Signup Screen -->
+        <div id="auth-screen" class="h-full w-full flex items-center justify-center bg-gradient-to-br from-blue-500 to-purple-600 p-4">
+            <div class="bg-white rounded-xl shadow-xl w-full max-w-md">
+                <div class="p-6">
+                    <div class="text-center mb-6">
+                        <div class="w-16 h-16 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full mx-auto mb-4 flex items-center justify-center">
+                            <i class="fas fa-comments text-white text-2xl"></i>
+                        </div>
+                        <h1 class="text-2xl font-bold text-gray-800">ChatApp</h1>
+                        <p class="text-gray-600 mt-1 text-sm">লগইন বা নিবন্ধন করুন</p>
+                    </div>
+                    
+                    <!-- Login Form -->
+                    <div id="login-form">
+                        <div class="mb-4">
+                            <label class="block text-gray-700 text-sm font-medium mb-2">ইমেইল</label>
+                            <input type="email" id="login-email" 
+                                   class="w-full px-4 py-3 text-base border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition"
+                                   placeholder="you@example.com">
+                        </div>
+                        <div class="mb-6">
+                            <label class="block text-gray-700 text-sm font-medium mb-2">পাসওয়ার্ড</label>
+                            <input type="password" id="login-password" 
+                                   class="w-full px-4 py-3 text-base border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition"
+                                   placeholder="••••••••">
+                        </div>
+                        <button onclick="handleLogin()" 
+                                class="w-full bg-gradient-to-r from-blue-500 to-purple-600 text-white py-3 rounded-lg font-semibold hover:shadow-lg transition duration-200 active:opacity-90 touch-button">
+                            লগইন করুন
+                        </button>
+                        <div class="text-center mt-4">
+                            <span class="text-gray-600 text-sm">অ্যাকাউন্ট নেই? </span>
+                            <button onclick="showSignup()" class="text-blue-500 text-sm font-semibold hover:underline touch-button">
+                                নিবন্ধন করুন
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Signup Form -->
+                    <div id="signup-form" class="hidden">
+                        <div class="mb-4">
+                            <label class="block text-gray-700 text-sm font-medium mb-2">নাম</label>
+                            <input type="text" id="signup-name" 
+                                   class="w-full px-4 py-3 text-base border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition"
+                                   placeholder="আপনার নাম">
+                        </div>
+                        <div class="mb-4">
+                            <label class="block text-gray-700 text-sm font-medium mb-2">ইমেইল</label>
+                            <input type="email" id="signup-email" 
+                                   class="w-full px-4 py-3 text-base border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition"
+                                   placeholder="you@example.com">
+                        </div>
+                        <div class="mb-6">
+                            <label class="block text-gray-700 text-sm font-medium mb-2">পাসওয়ার্ড</label>
+                            <input type="password" id="signup-password" 
+                                   class="w-full px-4 py-3 text-base border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition"
+                                   placeholder="ন্যূনতম ৬ অক্ষর">
+                        </div>
+                        <button onclick="handleSignup()" 
+                                class="w-full bg-gradient-to-r from-blue-500 to-purple-600 text-white py-3 rounded-lg font-semibold hover:shadow-lg transition duration-200 active:opacity-90 touch-button">
+                            নিবন্ধন করুন
+                        </button>
+                        <div class="text-center mt-4">
+                            <span class="text-gray-600 text-sm">ইতিমধ্যে অ্যাকাউন্ট আছে? </span>
+                            <button onclick="showLogin()" class="text-blue-500 text-sm font-semibold hover:underline touch-button">
+                                লগইন করুন
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Chat Interface -->
+        <div id="chat-screen" class="hidden h-full w-full">
+            <!-- Mobile Layout -->
+            <div id="mobile-layout" class="lg:hidden h-full flex flex-col">
+                <!-- Sidebar (Mobile) -->
+                <div id="mobile-sidebar" class="h-full flex flex-col bg-white">
+                    <!-- Header -->
+                    <div class="p-4 border-b border-gray-200">
+                        <div class="flex items-center justify-between">
+                            <button onclick="showMobileProfile()" class="flex items-center flex-1 touch-button">
+                                <div id="mobile-user-avatar" class="w-10 h-10 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-white font-semibold mr-3">
+                                    U
+                                </div>
+                                <div class="flex-1 text-left">
+                                    <h3 id="mobile-user-name" class="font-semibold text-gray-800">ChatApp</h3>
+                                    <p class="text-xs text-gray-500">আপনার প্রোফাইল দেখুন</p>
+                                </div>
+                            </button>
+                            <div class="flex items-center space-x-2">
+                                <button onclick="showMobileFriendRequests()" class="text-gray-500 hover:text-blue-500 p-2 relative touch-button" title="ফ্রেন্ড রিকোয়েস্ট">
+                                    <i class="fas fa-user-plus"></i>
+                                    <span id="mobile-request-badge" class="badge badge-red hidden absolute -top-1 -right-1"></span>
+                                </button>
+                                <button onclick="handleLogout()" class="text-gray-500 hover:text-red-500 p-2 touch-button" title="লগআউট">
+                                    <i class="fas fa-sign-out-alt"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Tabs -->
+                    <div class="flex border-b border-gray-200">
+                        <button onclick="showMobileTab('friends')" id="mobile-friends-tab" class="flex-1 py-3 text-center font-medium text-gray-700 hover:text-blue-500 touch-button tab-active">
+                            <i class="fas fa-users mr-1"></i> বন্ধু
+                        </button>
+                        <button onclick="showMobileTab('search')" id="mobile-search-tab" class="flex-1 py-3 text-center font-medium text-gray-700 hover:text-blue-500 touch-button">
+                            <i class="fas fa-search mr-1"></i> খুঁজুন
+                        </button>
+                        <button onclick="showMobileTab('feed')" id="mobile-feed-tab" class="flex-1 py-3 text-center font-medium text-gray-700 hover:text-blue-500 touch-button">
+                            <i class="fas fa-newspaper mr-1"></i> ফিড
+                        </button>
+                    </div>
+
+                    <!-- Friends Tab -->
+                    <div id="mobile-friends-tab-content" class="flex-1 overflow-y-auto custom-scrollbar">
+                        <div id="mobile-friends-list" class="p-2">
+                            <div class="text-center py-8 text-gray-500" id="mobile-no-friends">
+                                <i class="fas fa-user-friends text-2xl mb-3 opacity-50"></i>
+                                <p class="text-sm">কোন বন্ধু পাওয়া যায়নি</p>
+                                <button onclick="showMobileTab('search')" class="text-blue-500 text-sm mt-2 hover:underline touch-button">
+                                    নতুন বন্ধু খুঁজুন
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Search Tab -->
+                    <div id="mobile-search-tab-content" class="hidden flex-1 overflow-y-auto custom-scrollbar">
+                        <!-- Search Bar -->
+                        <div class="p-3 border-b border-gray-200">
+                            <div class="relative">
+                                <input type="text" id="mobile-search" 
+                                       class="w-full px-4 py-3 pl-10 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500 text-base"
+                                       placeholder="ব্যবহারকারী খুঁজুন...">
+                                <i class="fas fa-search absolute left-3 top-3.5 text-gray-400"></i>
+                            </div>
+                        </div>
+
+                        <!-- Users List -->
+                        <div id="mobile-users-list" class="p-2">
+                            <div class="text-center py-8 text-gray-500" id="mobile-no-users">
+                                <i class="fas fa-users text-2xl mb-3 opacity-50"></i>
+                                <p class="text-sm">ব্যবহারকারী খুঁজুন</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Feed Tab -->
+                    <div id="mobile-feed-tab-content" class="hidden flex-1 overflow-y-auto custom-scrollbar">
+                        <div id="mobile-feed" class="p-3">
+                            <!-- Create Post -->
+                            <div class="bg-white rounded-xl border border-gray-200 p-4 mb-4">
+                                <div class="flex items-center mb-3">
+                                    <div id="mobile-feed-user-avatar" class="w-10 h-10 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-white font-semibold mr-3">
+                                        U
+                                    </div>
+                                    <input type="text" id="mobile-post-input" 
+                                           class="flex-1 px-4 py-2 border border-gray-300 rounded-full focus:outline-none focus:border-blue-500 text-sm"
+                                           placeholder="আপনার মন কী বলছে...">
+                                </div>
+                                <div class="flex justify-end">
+                                    <button onclick="createMobilePost()" 
+                                            class="bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600 transition duration-200 touch-button text-sm">
+                                        <i class="fas fa-paper-plane mr-1"></i> পোস্ট করুন
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Posts List -->
+                            <div id="mobile-posts-list">
+                                <div class="text-center py-8 text-gray-500">
+                                    <i class="fas fa-newspaper text-2xl mb-3 opacity-50"></i>
+                                    <p class="text-sm">কোন পোস্ট পাওয়া যায়নি</p>
+                                    <p class="text-xs mt-1">প্রথম পোস্ট করুন অথবা বন্ধুদের অনুসরণ করুন</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Friend Requests Panel (Mobile) -->
+                <div id="mobile-requests-panel" class="hidden h-full flex flex-col bg-white">
+                    <!-- Header -->
+                    <div class="p-4 border-b border-gray-200">
+                        <div class="flex items-center">
+                            <button onclick="showMobileSidebar()" class="mr-3 text-gray-500 hover:text-gray-700 p-2 touch-button">
+                                <i class="fas fa-arrow-left"></i>
+                            </button>
+                            <h3 class="font-semibold text-gray-800">ফ্রেন্ড রিকোয়েস্ট</h3>
+                        </div>
+                    </div>
+
+                    <!-- Requests List -->
+                    <div id="mobile-requests-list" class="flex-1 overflow-y-auto custom-scrollbar p-4">
+                        <div class="text-center py-8 text-gray-500" id="mobile-no-requests">
+                            <i class="fas fa-user-plus text-2xl mb-3 opacity-50"></i>
+                            <p class="text-sm">কোন রিকোয়েস্ট পাওয়া যায়নি</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Profile Panel (Mobile) -->
+                <div id="mobile-profile-panel" class="hidden h-full flex flex-col bg-white">
+                    <!-- Header -->
+                    <div class="p-4 border-b border-gray-200">
+                        <div class="flex items-center">
+                            <button onclick="showMobileSidebar()" class="mr-3 text-gray-500 hover:text-gray-700 p-2 touch-button">
+                                <i class="fas fa-arrow-left"></i>
+                            </button>
+                            <h3 class="font-semibold text-gray-800">প্রোফাইল</h3>
+                        </div>
+                    </div>
+
+                    <!-- Profile Content -->
+                    <div id="mobile-profile-content" class="flex-1 overflow-y-auto custom-scrollbar">
+                        <!-- Loading -->
+                        <div id="mobile-profile-loading" class="p-4">
+                            <div class="shimmer w-full h-48 rounded-lg mb-4"></div>
+                            <div class="shimmer w-32 h-32 rounded-full mx-auto -mt-16 mb-4"></div>
+                            <div class="shimmer w-1/2 h-6 rounded mx-auto mb-2"></div>
+                            <div class="shimmer w-2/3 h-4 rounded mx-auto mb-4"></div>
+                            <div class="shimmer w-full h-20 rounded mb-4"></div>
+                        </div>
+
+                        <!-- Profile Data -->
+                        <div id="mobile-profile-data" class="hidden">
+                            <!-- Cover Photo -->
+                            <div class="profile-cover rounded-t-lg relative">
+                                <!-- Edit Cover Button (Only for own profile) -->
+                                <div id="mobile-edit-cover-btn" class="absolute bottom-3 right-3 hidden">
+                                    <button onclick="editMobileCoverPhoto()" class="bg-black bg-opacity-50 text-white p-2 rounded-full hover:bg-opacity-70 transition touch-button">
+                                        <i class="fas fa-camera"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Profile Info -->
+                            <div class="px-4 pb-4 -mt-12">
+                                <!-- Profile Picture -->
+                                <div class="relative inline-block">
+                                    <div id="mobile-profile-avatar" class="w-24 h-24 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-white font-semibold text-2xl border-4 border-white shadow-lg">
+                                        U
+                                    </div>
+                                    <!-- Edit Profile Button (Only for own profile) -->
+                                    <div id="mobile-edit-profile-btn" class="absolute bottom-0 right-0 hidden">
+                                        <button onclick="editMobileProfile()" class="bg-blue-500 text-white p-2 rounded-full hover:bg-blue-600 transition shadow-lg touch-button">
+                                            <i class="fas fa-edit"></i>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- User Info -->
+                                <div class="mt-4">
+                                    <h2 id="mobile-profile-name" class="text-2xl font-bold text-gray-800"></h2>
+                                    <p id="mobile-profile-email" class="text-gray-600 text-sm"></p>
+                                    <p id="mobile-profile-bio" class="mt-2 text-gray-700"></p>
+                                    <p id="mobile-profile-location" class="mt-1 text-sm text-gray-500">
+                                        <i class="fas fa-map-marker-alt mr-1"></i>
+                                        <span id="mobile-location-text">স্থান যোগ করুন</span>
+                                    </p>
+                                </div>
+
+                                <!-- Stats -->
+                                <div class="flex justify-between mt-6 mb-4">
+                                    <div class="text-center">
+                                        <p id="mobile-friends-count" class="text-xl font-bold text-gray-800">0</p>
+                                        <p class="text-sm text-gray-600">বন্ধু</p>
+                                    </div>
+                                    <div class="text-center">
+                                        <p id="mobile-posts-count" class="text-xl font-bold text-gray-800">0</p>
+                                        <p class="text-sm text-gray-600">পোস্ট</p>
+                                    </div>
+                                    <div class="text-center">
+                                        <p id="mobile-visits-count" class="text-xl font-bold text-gray-800">0</p>
+                                        <p class="text-sm text-gray-600">ভিজিট</p>
+                                    </div>
+                                </div>
+
+                                <!-- Action Buttons -->
+                                <div id="mobile-profile-actions" class="flex space-x-2 mb-6">
+                                    <!-- Different actions for own vs other profiles -->
+                                </div>
+
+                                <!-- User Posts -->
+                                <div>
+                                    <h3 class="font-semibold text-gray-800 mb-3">প্রোফাইল পোস্ট</h3>
+                                    <div id="mobile-profile-posts">
+                                        <div class="text-center py-8 text-gray-500">
+                                            <i class="fas fa-newspaper text-2xl mb-3 opacity-50"></i>
+                                            <p class="text-sm">কোন পোস্ট পাওয়া যায়নি</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Chat Area (Mobile) -->
+                <div id="mobile-chat" class="hidden h-full flex flex-col">
+                    <!-- Chat Header -->
+                    <div class="p-4 border-b border-gray-200 bg-white">
+                        <div class="flex items-center">
+                            <button onclick="showMobileSidebar()" class="mr-3 text-gray-500 hover:text-gray-700 p-2 touch-button">
+                                <i class="fas fa-arrow-left"></i>
+                            </button>
+                            <button onclick="openMobileProfileFromChat()" class="flex items-center flex-1 touch-button">
+                                <div id="mobile-chat-avatar" class="w-10 h-10 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-white font-semibold mr-3">
+                                    ?
+                                </div>
+                                <div class="flex-1 min-w-0">
+                                    <h3 id="mobile-chat-name" class="font-semibold text-gray-800 truncate">চ্যাট রুম নির্বাচন করুন</h3>
+                                    <p id="mobile-chat-status" class="text-sm text-gray-500 truncate">একজন ব্যবহারকারী নির্বাচন করুন</p>
+                                </div>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Messages Area -->
+                    <div id="mobile-messages-container" class="flex-1 overflow-y-auto custom-scrollbar p-4 bg-gray-50">
+                        <div id="mobile-messages" class="space-y-3">
+                            <div class="text-center py-12 text-gray-500">
+                                <i class="fas fa-comment-dots text-3xl mb-4 opacity-50"></i>
+                                <p class="font-medium">চ্যাট শুরু করুন</p>
+                                <p class="text-sm mt-2 opacity-75">একজন ব্যবহারকারী নির্বাচন করুন এবং বার্তা পাঠান</p>
+                            </div>
+                        </div>
+                        <div id="mobile-typing-indicator" class="hidden mt-2">
+                            <div class="flex items-center text-sm text-gray-500">
+                                <span class="typing-indicator">
+                                    <span class="inline-block w-2 h-2 bg-gray-400 rounded-full mr-1"></span>
+                                    <span class="inline-block w-2 h-2 bg-gray-400 rounded-full mr-1"></span>
+                                    <span class="inline-block w-2 h-2 bg-gray-400 rounded-full"></span>
+                                </span>
+                                <span class="ml-2 text-sm" id="mobile-typing-user">টাইপিং করছে...</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Message Input -->
+                    <div class="p-3 border-t border-gray-200 bg-white">
+                        <div class="flex items-center space-x-2">
+                            <input type="text" id="mobile-message-input" 
+                                   class="flex-1 px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500 text-base"
+                                   placeholder="বার্তা লিখুন..." disabled>
+                            <button onclick="sendMobileMessage()" 
+                                    class="bg-blue-500 text-white px-4 py-3 rounded-lg hover:bg-blue-600 transition duration-200 active:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed touch-button"
+                                    id="mobile-send-btn" disabled>
+                                <i class="fas fa-paper-plane"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Desktop Layout -->
+            <div id="desktop-layout" class="hidden lg:flex h-full">
+                <!-- Sidebar -->
+                <div class="w-80 bg-white border-r border-gray-200 flex flex-col">
+                    <div class="p-4 border-b border-gray-200">
+                        <div class="flex items-center justify-between">
+                            <button onclick="showDesktopProfile()" class="flex items-center flex-1 touch-button">
+                                <div id="desktop-user-avatar" class="w-10 h-10 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-white font-semibold mr-3">
+                                    U
+                                </div>
+                                <div class="flex-1 text-left">
+                                    <h3 id="desktop-user-name" class="font-semibold text-gray-800 truncate">ChatApp</h3>
+                                    <p class="text-xs text-gray-500 truncate">আপনার প্রোফাইল</p>
+                                </div>
+                            </button>
+                            <div class="flex items-center space-x-2">
+                                <button onclick="showDesktopFriendRequests()" class="text-gray-500 hover:text-blue-500 p-2 relative touch-button" title="ফ্রেন্ড রিকোয়েস্ট">
+                                    <i class="fas fa-user-plus"></i>
+                                    <span id="desktop-request-badge" class="badge badge-red hidden absolute -top-1 -right-1"></span>
+                                </button>
+                                <button onclick="handleLogout()" class="text-gray-500 hover:text-red-500 p-2 touch-button" title="লগআউট">
+                                    <i class="fas fa-sign-out-alt"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Tabs -->
+                    <div class="flex border-b border-gray-200">
+                        <button onclick="showDesktopTab('friends')" id="desktop-friends-tab" class="flex-1 py-3 text-center font-medium text-gray-700 hover:text-blue-500 touch-button tab-active">
+                            <i class="fas fa-users mr-1"></i> বন্ধু
+                        </button>
+                        <button onclick="showDesktopTab('search')" id="desktop-search-tab" class="flex-1 py-3 text-center font-medium text-gray-700 hover:text-blue-500 touch-button">
+                            <i class="fas fa-search mr-1"></i> খুঁজুন
+                        </button>
+                        <button onclick="showDesktopTab('feed')" id="desktop-feed-tab" class="flex-1 py-3 text-center font-medium text-gray-700 hover:text-blue-500 touch-button">
+                            <i class="fas fa-newspaper mr-1"></i> ফিড
+                        </button>
+                    </div>
+
+                    <!-- Friends Tab -->
+                    <div id="desktop-friends-tab-content" class="flex-1 overflow-y-auto custom-scrollbar">
+                        <div id="desktop-friends-list" class="p-2">
+                            <div class="text-center py-8 text-gray-500" id="desktop-no-friends">
+                                <i class="fas fa-user-friends text-2xl mb-3 opacity-50"></i>
+                                <p class="text-sm">কোন বন্ধু পাওয়া যায়নি</p>
+                                <button onclick="showDesktopTab('search')" class="text-blue-500 text-sm mt-2 hover:underline touch-button">
+                                    নতুন বন্ধু খুঁজুন
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Search Tab -->
+                    <div id="desktop-search-tab-content" class="hidden flex-1 overflow-y-auto custom-scrollbar">
+                        <!-- Search Bar -->
+                        <div class="p-4">
+                            <div class="relative">
+                                <input type="text" id="desktop-search" 
+                                       class="w-full px-4 py-2 pl-10 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
+                                       placeholder="ব্যবহারকারী খুঁজুন...">
+                                <i class="fas fa-search absolute left-3 top-3 text-gray-400"></i>
+                            </div>
+                        </div>
+
+                        <!-- Users List -->
+                        <div id="desktop-users-list" class="p-2">
+                            <div class="text-center py-8 text-gray-500" id="desktop-no-users">
+                                <i class="fas fa-users text-2xl mb-3 opacity-50"></i>
+                                <p class="text-sm">ব্যবহারকারী খুঁজুন</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Feed Tab -->
+                    <div id="desktop-feed-tab-content" class="hidden flex-1 overflow-y-auto custom-scrollbar">
+                        <div id="desktop-feed" class="p-4">
+                            <!-- Create Post -->
+                            <div class="bg-white rounded-xl border border-gray-200 p-4 mb-4">
+                                <div class="flex items-center mb-3">
+                                    <div id="desktop-feed-user-avatar" class="w-10 h-10 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-white font-semibold mr-3">
+                                        U
+                                    </div>
+                                    <input type="text" id="desktop-post-input" 
+                                           class="flex-1 px-4 py-2 border border-gray-300 rounded-full focus:outline-none focus:border-blue-500 text-sm"
+                                           placeholder="আপনার মন কী বলছে...">
+                                </div>
+                                <div class="flex justify-end">
+                                    <button onclick="createDesktopPost()" 
+                                            class="bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600 transition duration-200 touch-button text-sm">
+                                        <i class="fas fa-paper-plane mr-1"></i> পোস্ট করুন
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Posts List -->
+                            <div id="desktop-posts-list">
+                                <div class="text-center py-8 text-gray-500">
+                                    <i class="fas fa-newspaper text-2xl mb-3 opacity-50"></i>
+                                    <p class="text-sm">কোন পোস্ট পাওয়া যায়নি</p>
+                                    <p class="text-xs mt-1">প্রথম পোস্ট করুন অথবা বন্ধুদের অনুসরণ করুন</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Main Content Area -->
+                <div class="flex-1 flex flex-col">
+                    <!-- Friend Requests Panel (Desktop) -->
+                    <div id="desktop-requests-panel" class="hidden h-full flex-col">
+                        <div class="bg-white border-b border-gray-200 p-4">
+                            <div class="flex items-center">
+                                <button onclick="hideDesktopFriendRequests()" class="mr-3 text-gray-500 hover:text-gray-700 p-2 touch-button">
+                                    <i class="fas fa-arrow-left"></i>
+                                </button>
+                                <h3 class="font-semibold text-gray-800">ফ্রেন্ড রিকোয়েস্ট</h3>
+                            </div>
+                        </div>
+
+                        <div id="desktop-requests-list" class="flex-1 overflow-y-auto custom-scrollbar p-4 bg-gray-50">
+                            <div class="text-center py-12 text-gray-500" id="desktop-no-requests">
+                                <i class="fas fa-user-plus text-2xl mb-4 opacity-50"></i>
+                                <p class="font-medium">কোন রিকোয়েস্ট পাওয়া যায়নি</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Profile Panel (Desktop) -->
+                    <div id="desktop-profile-panel" class="hidden h-full flex-col">
+                        <div class="bg-white border-b border-gray-200 p-4">
+                            <div class="flex items-center">
+                                <button onclick="hideDesktopProfile()" class="mr-3 text-gray-500 hover:text-gray-700 p-2 touch-button">
+                                    <i class="fas fa-arrow-left"></i>
+                                </button>
+                                <h3 class="font-semibold text-gray-800">প্রোফাইল</h3>
+                            </div>
+                        </div>
+
+                        <div id="desktop-profile-content" class="flex-1 overflow-y-auto custom-scrollbar">
+                            <!-- Loading -->
+                            <div id="desktop-profile-loading" class="p-4">
+                                <div class="shimmer w-full h-48 rounded-lg mb-4"></div>
+                                <div class="shimmer w-32 h-32 rounded-full mx-auto -mt-16 mb-4"></div>
+                                <div class="shimmer w-1/2 h-6 rounded mx-auto mb-2"></div>
+                                <div class="shimmer w-2/3 h-4 rounded mx-auto mb-4"></div>
+                                <div class="shimmer w-full h-20 rounded mb-4"></div>
+                            </div>
+
+                            <!-- Profile Data -->
+                            <div id="desktop-profile-data" class="hidden">
+                                <!-- Cover Photo -->
+                                <div class="profile-cover rounded-t-lg relative">
+                                    <!-- Edit Cover Button (Only for own profile) -->
+                                    <div id="desktop-edit-cover-btn" class="absolute bottom-3 right-3 hidden">
+                                        <button onclick="editDesktopCoverPhoto()" class="bg-black bg-opacity-50 text-white p-2 rounded-full hover:bg-opacity-70 transition touch-button">
+                                            <i class="fas fa-camera"></i>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- Profile Info -->
+                                <div class="px-6 pb-6 -mt-12">
+                                    <!-- Profile Picture -->
+                                    <div class="relative inline-block">
+                                        <div id="desktop-profile-avatar" class="w-28 h-28 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-white font-semibold text-3xl border-4 border-white shadow-lg">
+                                            U
+                                        </div>
+                                        <!-- Edit Profile Button (Only for own profile) -->
+                                        <div id="desktop-edit-profile-btn" class="absolute bottom-0 right-0 hidden">
+                                            <button onclick="editDesktopProfile()" class="bg-blue-500 text-white p-2 rounded-full hover:bg-blue-600 transition shadow-lg touch-button">
+                                                <i class="fas fa-edit"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <!-- User Info -->
+                                    <div class="mt-4">
+                                        <h2 id="desktop-profile-name" class="text-2xl font-bold text-gray-800"></h2>
+                                        <p id="desktop-profile-email" class="text-gray-600 text-sm"></p>
+                                        <p id="desktop-profile-bio" class="mt-2 text-gray-700 max-w-2xl"></p>
+                                        <p id="desktop-profile-location" class="mt-1 text-sm text-gray-500">
+                                            <i class="fas fa-map-marker-alt mr-1"></i>
+                                            <span id="desktop-location-text">স্থান যোগ করুন</span>
+                                        </p>
+                                    </div>
+
+                                    <!-- Stats -->
+                                    <div class="flex space-x-8 mt-6 mb-6">
+                                        <div class="text-center">
+                                            <p id="desktop-friends-count" class="text-2xl font-bold text-gray-800">0</p>
+                                            <p class="text-sm text-gray-600">বন্ধু</p>
+                                        </div>
+                                        <div class="text-center">
+                                            <p id="desktop-posts-count" class="text-2xl font-bold text-gray-800">0</p>
+                                            <p class="text-sm text-gray-600">পোস্ট</p>
+                                        </div>
+                                        <div class="text-center">
+                                            <p id="desktop-visits-count" class="text-2xl font-bold text-gray-800">0</p>
+                                            <p class="text-sm text-gray-600">ভিজিট</p>
+                                        </div>
+                                    </div>
+
+                                    <!-- Action Buttons -->
+                                    <div id="desktop-profile-actions" class="flex space-x-3 mb-8">
+                                        <!-- Different actions for own vs other profiles -->
+                                    </div>
+
+                                    <!-- User Posts -->
+                                    <div>
+                                        <h3 class="font-semibold text-gray-800 mb-4 text-lg">প্রোফাইল পোস্ট</h3>
+                                        <div id="desktop-profile-posts" class="grid grid-cols-1 gap-4">
+                                            <div class="text-center py-12 text-gray-500">
+                                                <i class="fas fa-newspaper text-2xl mb-3 opacity-50"></i>
+                                                <p class="text-sm">কোন পোস্ট পাওয়া যায়নি</p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Chat Area (Desktop) -->
+                    <div id="desktop-chat" class="h-full flex flex-col">
+                        <div class="bg-white border-b border-gray-200 p-4">
+                            <div class="flex items-center">
+                                <button onclick="openDesktopProfileFromChat()" class="flex items-center flex-1 touch-button">
+                                    <div id="desktop-chat-avatar" class="w-10 h-10 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-white font-semibold mr-3">
+                                        ?
+                                    </div>
+                                    <div>
+                                        <h3 id="desktop-chat-name" class="font-semibold text-gray-800">চ্যাট রুম নির্বাচন করুন</h3>
+                                        <p id="desktop-chat-status" class="text-sm text-gray-500">একজন ব্যবহারকারী নির্বাচন করুন</p>
+                                    </div>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div id="desktop-messages-container" class="flex-1 overflow-y-auto custom-scrollbar p-4 bg-gray-50">
+                            <div id="desktop-messages" class="space-y-3">
+                                <div class="text-center py-12 text-gray-500">
+                                    <i class="fas fa-comment-dots text-3xl mb-4 opacity-50"></i>
+                                    <p class="font-medium">চ্যাট শুরু করুন</p>
+                                    <p class="text-sm mt-2 opacity-75">বাম পাশ থেকে একজন ব্যবহারকারী নির্বাচন করুন</p>
+                                </div>
+                            </div>
+                            <div id="desktop-typing-indicator" class="hidden mt-2">
+                                <div class="flex items-center text-sm text-gray-500">
+                                    <span class="typing-indicator">
+                                        <span class="inline-block w-2 h-2 bg-gray-400 rounded-full mr-1"></span>
+                                        <span class="inline-block w-2 h-2 bg-gray-400 rounded-full mr-1"></span>
+                                        <span class="inline-block w-2 h-2 bg-gray-400 rounded-full"></span>
+                                    </span>
+                                    <span class="ml-2" id="desktop-typing-user">টাইপিং করছে...</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="bg-white border-t border-gray-200 p-4">
+                            <div class="flex items-center space-x-2">
+                                <input type="text" id="desktop-message-input" 
+                                       class="flex-1 px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
+                                       placeholder="বার্তা লিখুন..." disabled>
+                                <button onclick="sendDesktopMessage()" 
+                                        class="bg-blue-500 text-white px-4 py-3 rounded-lg hover:bg-blue-600 transition duration-200 active:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed touch-button"
+                                        id="desktop-send-btn" disabled>
+                                    <i class="fas fa-paper-plane"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Profile Edit Modal -->
+        <div id="profile-edit-modal" class="fixed inset-0 z-50 hidden modal-overlay flex items-center justify-center p-4">
+            <div class="bg-white rounded-xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto">
+                <div class="p-6">
+                    <div class="flex items-center justify-between mb-6">
+                        <h3 class="text-xl font-bold text-gray-800">প্রোফাইল সম্পাদনা</h3>
+                        <button onclick="hideProfileEditModal()" class="text-gray-500 hover:text-gray-700 p-1 touch-button">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
+
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-gray-700 text-sm font-medium mb-2">নাম</label>
+                            <input type="text" id="edit-profile-name" 
+                                   class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
+                                   placeholder="আপনার নাম">
+                        </div>
+
+                        <div>
+                            <label class="block text-gray-700 text-sm font-medium mb-2">বায়ো</label>
+                            <textarea id="edit-profile-bio" rows="3"
+                                      class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500 resize-none"
+                                      placeholder="আপনার সম্পর্কে কিছু বলুন..."></textarea>
+                        </div>
+
+                        <div>
+                            <label class="block text-gray-700 text-sm font-medium mb-2">স্থান</label>
+                            <input type="text" id="edit-profile-location" 
+                                   class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
+                                   placeholder="আপনার শহর">
+                        </div>
+
+                        <div>
+                            <label class="block text-gray-700 text-sm font-medium mb-2">প্রোফাইল ছবি URL (ঐচ্ছিক)</label>
+                            <input type="text" id="edit-profile-photo" 
+                                   class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
+                                   placeholder="ছবির লিংক">
+                        </div>
+
+                        <div>
+                            <label class="block text-gray-700 text-sm font-medium mb-2">কভার ছবি URL (ঐচ্ছিক)</label>
+                            <input type="text" id="edit-cover-photo" 
+                                   class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
+                                   placeholder="কভার ছবির লিংক">
+                        </div>
+
+                        <div class="pt-4">
+                            <button onclick="saveProfileChanges()" 
+                                    class="w-full bg-blue-500 text-white py-3 rounded-lg font-semibold hover:bg-blue-600 transition duration-200 touch-button">
+                                পরিবর্তন সংরক্ষণ করুন
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Post Comment Modal -->
+        <div id="post-comment-modal" class="fixed inset-0 z-50 hidden modal-overlay flex items-center justify-center p-4">
+            <div class="bg-white rounded-xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto">
+                <div class="p-6">
+                    <div class="flex items-center justify-between mb-6">
+                        <h3 id="comment-modal-title" class="text-xl font-bold text-gray-800">মন্তব্য</h3>
+                        <button onclick="hideCommentModal()" class="text-gray-500 hover:text-gray-700 p-1 touch-button">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
+
+                    <div id="post-comments-list" class="space-y-4 mb-4 max-h-96 overflow-y-auto">
+                        <!-- Comments will be loaded here -->
+                        <div class="text-center py-8 text-gray-500">
+                            <i class="fas fa-comments text-2xl mb-3 opacity-50"></i>
+                            <p class="text-sm">কোন মন্তব্য নেই</p>
+                            <p class="text-xs mt-1">প্রথম মন্তব্য করুন</p>
+                        </div>
+                    </div>
+
+                    <div class="border-t border-gray-200 pt-4">
+                        <div class="flex items-center space-x-2">
+                            <input type="text" id="comment-input" 
+                                   class="flex-1 px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:border-blue-500"
+                                   placeholder="মন্তব্য লিখুন...">
+                            <button onclick="postComment()" 
+                                    class="bg-blue-500 text-white px-4 py-3 rounded-lg hover:bg-blue-600 transition duration-200 touch-button">
+                                <i class="fas fa-paper-plane"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==================== Firebase Configuration ====================
+        const firebaseConfig = {
+            apiKey: "AIzaSyCbBij55bCIeIMEXTXSoPc7cA-cU6vN658",
+            authDomain: "chatapp-654cb.firebaseapp.com",
+            databaseURL: "https://chatapp-654cb-default-rtdb.firebaseio.com",
+            projectId: "chatapp-654cb",
+            storageBucket: "chatapp-654cb.firebasestorage.app",
+            messagingSenderId: "711426327447",
+            appId: "1:711426327447:web:77fb84ed1014d6c375fad2",
+            measurementId: "G-MX9E1L3YJD"
+        };
+
+        // Initialize Firebase
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const database = firebase.database();
+
+        // ==================== Global Variables ====================
+        let currentUser = null;
+        let currentChatUser = null;
+        let currentProfileUser = null; // User whose profile is being viewed
+        let messagesRef = null;
+        let typingRef = null;
+        let typingTimeout = null;
+        let isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+        let isDesktop = !isMobile;
+        let currentMobileTab = 'friends';
+        let currentDesktopTab = 'friends';
+        let currentPostForComments = null; // Current post ID for comments
+
+        // ==================== Mobile Fixes ====================
+        document.addEventListener('touchstart', function(e) {
+            if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
+                e.target.style.fontSize = '16px';
+            }
+        }, { passive: true });
+
+        let lastTouchEnd = 0;
+        document.addEventListener('touchend', function(e) {
+            const now = Date.now();
+            if (now - lastTouchEnd <= 300) {
+                e.preventDefault();
+            }
+            lastTouchEnd = now;
+        }, false);
+
+        if (isMobile) {
+            window.addEventListener('popstate', function() {
+                if (document.getElementById('mobile-chat').classList.contains('hidden')) {
+                    if (confirm('অ্যাপ থেকে বের হতে চান?')) {
+                        handleLogout();
+                    }
+                } else {
+                    showMobileSidebar();
+                }
+            });
+
+            history.pushState(null, null, location.href);
+        }
+
+        // ==================== UI Functions ====================
+        function showLogin() {
+            document.getElementById('login-form').classList.remove('hidden');
+            document.getElementById('signup-form').classList.add('hidden');
+            clearAuthForms();
+        }
+
+        function showSignup() {
+            document.getElementById('login-form').classList.add('hidden');
+            document.getElementById('signup-form').classList.remove('hidden');
+            clearAuthForms();
+        }
+
+        function clearAuthForms() {
+            document.getElementById('login-email').value = '';
+            document.getElementById('login-password').value = '';
+            document.getElementById('signup-name').value = '';
+            document.getElementById('signup-email').value = '';
+            document.getElementById('signup-password').value = '';
+        }
+
+        function showMobileSidebar() {
+            document.getElementById('mobile-sidebar').classList.remove('hidden');
+            document.getElementById('mobile-chat').classList.add('hidden');
+            document.getElementById('mobile-requests-panel').classList.add('hidden');
+            document.getElementById('mobile-profile-panel').classList.add('hidden');
+        }
+
+        function showMobileProfile(userId = null) {
+            if (userId) {
+                // View other user's profile
+                currentProfileUser = userId;
+            } else {
+                // View own profile
+                currentProfileUser = currentUser.uid;
+            }
+            
+            document.getElementById('mobile-sidebar').classList.add('hidden');
+            document.getElementById('mobile-profile-panel').classList.remove('hidden');
+            loadProfile('mobile');
+        }
+
+        function showMobileFriendRequests() {
+            document.getElementById('mobile-sidebar').classList.add('hidden');
+            document.getElementById('mobile-requests-panel').classList.remove('hidden');
+            loadFriendRequests();
+        }
+
+        function showMobileTab(tab) {
+            currentMobileTab = tab;
+            
+            // Update tab buttons
+            document.getElementById('mobile-friends-tab').classList.toggle('tab-active', tab === 'friends');
+            document.getElementById('mobile-search-tab').classList.toggle('tab-active', tab === 'search');
+            document.getElementById('mobile-feed-tab').classList.toggle('tab-active', tab === 'feed');
+            
+            // Update tab content
+            document.getElementById('mobile-friends-tab-content').classList.toggle('hidden', tab !== 'friends');
+            document.getElementById('mobile-search-tab-content').classList.toggle('hidden', tab !== 'search');
+            document.getElementById('mobile-feed-tab-content').classList.toggle('hidden', tab !== 'feed');
+            
+            if (tab === 'friends') {
+                loadFriends('mobile');
+            } else if (tab === 'search') {
+                loadAllUsers('mobile');
+            } else if (tab === 'feed') {
+                loadFeed('mobile');
+            }
+        }
+
+        function showDesktopProfile(userId = null) {
+            if (userId) {
+                // View other user's profile
+                currentProfileUser = userId;
+            } else {
+                // View own profile
+                currentProfileUser = currentUser.uid;
+            }
+            
+            document.getElementById('desktop-requests-panel').classList.add('hidden');
+            document.getElementById('desktop-chat').classList.add('hidden');
+            document.getElementById('desktop-profile-panel').classList.remove('hidden');
+            loadProfile('desktop');
+        }
+
+        function hideDesktopProfile() {
+            document.getElementById('desktop-profile-panel').classList.add('hidden');
+            document.getElementById('desktop-chat').classList.remove('hidden');
+            currentProfileUser = null;
+        }
+
+        function showDesktopFriendRequests() {
+            document.getElementById('desktop-requests-panel').classList.remove('hidden');
+            document.getElementById('desktop-chat').classList.add('hidden');
+            document.getElementById('desktop-profile-panel').classList.add('hidden');
+            loadFriendRequests();
+        }
+
+        function hideDesktopFriendRequests() {
+            document.getElementById('desktop-requests-panel').classList.add('hidden');
+            document.getElementById('desktop-chat').classList.remove('hidden');
+        }
+
+        function showDesktopTab(tab) {
+            currentDesktopTab = tab;
+            
+            // Update tab buttons
+            document.getElementById('desktop-friends-tab').classList.toggle('tab-active', tab === 'friends');
+            document.getElementById('desktop-search-tab').classList.toggle('tab-active', tab === 'search');
+            document.getElementById('desktop-feed-tab').classList.toggle('tab-active', tab === 'feed');
+            
+            // Update tab content
+            document.getElementById('desktop-friends-tab-content').classList.toggle('hidden', tab !== 'friends');
+            document.getElementById('desktop-search-tab-content').classList.toggle('hidden', tab !== 'search');
+            document.getElementById('desktop-feed-tab-content').classList.toggle('hidden', tab !== 'feed');
+            
+            if (tab === 'friends') {
+                loadFriends('desktop');
+            } else if (tab === 'search') {
+                loadAllUsers('desktop');
+            } else if (tab === 'feed') {
+                loadFeed('desktop');
+            }
+        }
+
+        function openMobileProfileFromChat() {
+            if (currentChatUser) {
+                showMobileProfile(currentChatUser.id);
+            }
+        }
+
+        function openDesktopProfileFromChat() {
+            if (currentChatUser) {
+                showDesktopProfile(currentChatUser.id);
+            }
+        }
+
+        function showProfileEditModal() {
+            document.getElementById('profile-edit-modal').classList.remove('hidden');
+            loadProfileEditData();
+        }
+
+        function hideProfileEditModal() {
+            document.getElementById('profile-edit-modal').classList.add('hidden');
+        }
+
+        function showCommentModal(postId, userName) {
+            currentPostForComments = postId;
+            document.getElementById('comment-modal-title').textContent = `${userName} - মন্তব্য`;
+            document.getElementById('post-comment-modal').classList.remove('hidden');
+            loadComments(postId);
+        }
+
+        function hideCommentModal() {
+            document.getElementById('post-comment-modal').classList.add('hidden');
+            currentPostForComments = null;
+        }
+
+        // ==================== Profile Functions ====================
+        async function loadProfile(platform) {
+            if (!currentProfileUser || !currentUser) return;
+            
+            // Show loading
+            document.getElementById(`${platform}-profile-loading`).classList.remove('hidden');
+            document.getElementById(`${platform}-profile-data`).classList.add('hidden');
+            
+            try {
+                // Load user data
+                const userSnapshot = await database.ref('users/' + currentProfileUser).once('value');
+                const user = userSnapshot.val();
+                
+                if (!user) {
+                    alert('ব্যবহারকারী পাওয়া যায়নি');
+                    return;
+                }
+                
+                // Load profile data (with additional profile info)
+                const profileSnapshot = await database.ref('profiles/' + currentProfileUser).once('value');
+                const profile = profileSnapshot.val() || {};
+                
+                // Track profile visit if viewing someone else's profile
+                if (currentProfileUser !== currentUser.uid) {
+                    await trackProfileVisit(currentProfileUser);
+                }
+                
+                // Update UI
+                updateProfileUI(platform, user, profile);
+                
+                // Load profile posts
+                await loadProfilePosts(platform, currentProfileUser);
+                
+                // Load stats
+                await loadProfileStats(platform, currentProfileUser);
+                
+                // Hide loading, show data
+                document.getElementById(`${platform}-profile-loading`).classList.add('hidden');
+                document.getElementById(`${platform}-profile-data`).classList.remove('hidden');
+                
+            } catch (error) {
+                console.error('Error loading profile:', error);
+                alert('প্রোফাইল লোড করতে সমস্যা হয়েছে');
+            }
+        }
+
+        function updateProfileUI(platform, user, profile) {
+            // Update basic info
+            document.getElementById(`${platform}-profile-name`).textContent = user.name || 'User';
+            document.getElementById(`${platform}-profile-email`).textContent = user.email || '';
+            document.getElementById(`${platform}-profile-bio`).textContent = profile.bio || 'বায়ো যোগ করুন...';
+            
+            // Update location
+            const locationText = profile.location || 'স্থান যোগ করুন';
+            document.getElementById(`${platform}-location-text`).textContent = locationText;
+            
+            // Update avatar
+            const userInitial = user.name ? user.name.charAt(0).toUpperCase() : 'U';
+            const avatarElement = document.getElementById(`${platform}-profile-avatar`);
+            avatarElement.textContent = userInitial;
+            
+            // Update cover photo if exists
+            if (profile.coverPhoto) {
+                const coverElement = document.querySelector(`#${platform}-profile-panel .profile-cover`);
+                if (coverElement) {
+                    coverElement.style.backgroundImage = `linear-gradient(rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.3)), url('${profile.coverPhoto}')`;
+                }
+            }
+            
+            // Update action buttons based on whether it's own profile or other's
+            const isOwnProfile = currentProfileUser === currentUser.uid;
+            updateProfileActions(platform, isOwnProfile);
+            
+            // Show/hide edit buttons for own profile
+            if (isOwnProfile) {
+                document.getElementById(`${platform}-edit-cover-btn`).classList.remove('hidden');
+                document.getElementById(`${platform}-edit-profile-btn`).classList.remove('hidden');
+            } else {
+                document.getElementById(`${platform}-edit-cover-btn`).classList.add('hidden');
+                document.getElementById(`${platform}-edit-profile-btn`).classList.add('hidden');
+            }
+        }
+
+        function updateProfileActions(platform, isOwnProfile) {
+            const actionsContainer = document.getElementById(`${platform}-profile-actions`);
+            
+            if (isOwnProfile) {
+                // Own profile actions
+                actionsContainer.innerHTML = `
+                    <button onclick="showProfileEditModal()" 
+                            class="flex-1 bg-blue-500 text-white py-2 px-4 rounded-lg hover:bg-blue-600 transition duration-200 profile-action-btn touch-button">
+                        <i class="fas fa-edit mr-2"></i> সম্পাদনা
+                    </button>
+                    <button onclick="createNewPost('${platform}')" 
+                            class="flex-1 bg-green-500 text-white py-2 px-4 rounded-lg hover:bg-green-600 transition duration-200 profile-action-btn touch-button">
+                        <i class="fas fa-plus mr-2"></i> নতুন পোস্ট
+                    </button>
+                `;
+            } else {
+                // Other profile actions
+                actionsContainer.innerHTML = `
+                    <button onclick="sendFriendRequest('${currentProfileUser}', '${platform}')" 
+                            class="flex-1 bg-blue-500 text-white py-2 px-4 rounded-lg hover:bg-blue-600 transition duration-200 profile-action-btn touch-button">
+                        <i class="fas fa-user-plus mr-2"></i> বন্ধু যুক্ত করুন
+                    </button>
+                    <button onclick="startChatWithUser('${currentProfileUser}')" 
+                            class="flex-1 bg-green-500 text-white py-2 px-4 rounded-lg hover:bg-green-600 transition duration-200 profile-action-btn touch-button">
+                        <i class="fas fa-comment mr-2"></i> মেসেজ
+                    </button>
+                `;
+            }
+        }
+
+        async function loadProfileStats(platform, userId) {
+            try {
+                // Count friends
+                const friendsSnapshot = await database.ref('friends/' + userId).once('value');
+                const friends = friendsSnapshot.val();
+                let friendsCount = 0;
+                
+                if (friends) {
+                    for (let friendId in friends) {
+                        if (friends[friendId].status === 'accepted') {
+                            friendsCount++;
+                        }
+                    }
+                }
+                
+                // Count posts
+                const postsSnapshot = await database.ref('posts/' + userId).once('value');
+                const posts = postsSnapshot.val();
+                const postsCount = posts ? Object.keys(posts).length : 0;
+                
+                // Count profile visits
+                const visitsSnapshot = await database.ref('profileVisits/' + userId).once('value');
+                const visits = visitsSnapshot.val();
+                const visitsCount = visits ? Object.keys(visits).length : 0;
+                
+                // Update UI
+                document.getElementById(`${platform}-friends-count`).textContent = friendsCount;
+                document.getElementById(`${platform}-posts-count`).textContent = postsCount;
+                document.getElementById(`${platform}-visits-count`).textContent = visitsCount;
+                
+            } catch (error) {
+                console.error('Error loading profile stats:', error);
+            }
+        }
+
+        async function trackProfileVisit(profileUserId) {
+            if (!currentUser || !profileUserId || currentUser.uid === profileUserId) return;
+            
+            try {
+                const visitData = {
+                    visitorId: currentUser.uid,
+                    timestamp: Date.now(),
+                    date: new Date().toISOString().split('T')[0]
+                };
+                
+                // Store the visit
+                await database.ref(`profileVisits/${profileUserId}/${currentUser.uid}_${Date.now()}`).set(visitData);
+                
+            } catch (error) {
+                console.error('Error tracking profile visit:', error);
+            }
+        }
+
+        async function loadProfileEditData() {
+            if (!currentUser) return;
+            
+            try {
+                // Load user data
+                const userSnapshot = await database.ref('users/' + currentUser.uid).once('value');
+                const user = userSnapshot.val();
+                
+                // Load profile data
+                const profileSnapshot = await database.ref('profiles/' + currentUser.uid).once('value');
+                const profile = profileSnapshot.val() || {};
+                
+                // Fill form
+                document.getElementById('edit-profile-name').value = user.name || '';
+                document.getElementById('edit-profile-bio').value = profile.bio || '';
+                document.getElementById('edit-profile-location').value = profile.location || '';
+                document.getElementById('edit-profile-photo').value = profile.photo || '';
+                document.getElementById('edit-cover-photo').value = profile.coverPhoto || '';
+                
+            } catch (error) {
+                console.error('Error loading profile edit data:', error);
+            }
+        }
+
+        async function saveProfileChanges() {
+            if (!currentUser) return;
+            
+            const name = document.getElementById('edit-profile-name').value.trim();
+            const bio = document.getElementById('edit-profile-bio').value.trim();
+            const location = document.getElementById('edit-profile-location').value.trim();
+            const photo = document.getElementById('edit-profile-photo').value.trim();
+            const coverPhoto = document.getElementById('edit-cover-photo').value.trim();
+            
+            if (!name) {
+                alert('নাম প্রয়োজন');
+                return;
+            }
+            
+            try {
+                // Update user data
+                await database.ref('users/' + currentUser.uid).update({
+                    name: name,
+                    updatedAt: Date.now()
+                });
+                
+                // Update profile data
+                const profileUpdate = {
+                    bio: bio,
+                    location: location,
+                    updatedAt: Date.now()
+                };
+                
+                if (photo) profileUpdate.photo = photo;
+                if (coverPhoto) profileUpdate.coverPhoto = coverPhoto;
+                
+                await database.ref('profiles/' + currentUser.uid).update(profileUpdate);
+                
+                // Update UI
+                if (isMobile) {
+                    document.getElementById('mobile-user-name').textContent = name;
+                    document.getElementById('mobile-feed-user-avatar').textContent = name.charAt(0).toUpperCase();
+                } else {
+                    document.getElementById('desktop-user-name').textContent = name;
+                    document.getElementById('desktop-feed-user-avatar').textContent = name.charAt(0).toUpperCase();
+                }
+                
+                // Reload current profile if viewing own profile
+                if (currentProfileUser === currentUser.uid) {
+                    if (isMobile) {
+                        loadProfile('mobile');
+                    } else {
+                        loadProfile('desktop');
+                    }
+                }
+                
+                // Reload friends lists
+                loadFriends('mobile');
+                loadFriends('desktop');
+                
+                hideProfileEditModal();
+                alert('প্রোফাইল সংরক্ষিত হয়েছে');
+                
+            } catch (error) {
+                console.error('Error saving profile:', error);
+                alert('প্রোফাইল সংরক্ষণে সমস্যা হয়েছে');
+            }
+        }
+
+        function editMobileProfile() {
+            showProfileEditModal();
+        }
+
+        function editDesktopProfile() {
+            showProfileEditModal();
+        }
+
+        function editMobileCoverPhoto() {
+            showProfileEditModal();
+        }
+
+        function editDesktopCoverPhoto() {
+            showProfileEditModal();
+        }
+
+        // ==================== Post Functions ====================
+        async function loadFeed(platform) {
+            if (!currentUser) return;
+            
+            const postsList = document.getElementById(`${platform}-posts-list`);
+            
+            try {
+                // Get user's friends
+                const friendsSnapshot = await database.ref('friends/' + currentUser.uid).once('value');
+                const friends = friendsSnapshot.val() || {};
+                
+                // Get friend IDs who accepted
+                const friendIds = [];
+                for (let friendId in friends) {
+                    if (friends[friendId].status === 'accepted') {
+                        friendIds.push(friendId);
+                    }
+                }
+                
+                // Add own ID to see own posts
+                friendIds.push(currentUser.uid);
+                
+                // Get all posts from friends
+                let allPosts = [];
+                
+                for (let friendId of friendIds) {
+                    const postsSnapshot = await database.ref('posts/' + friendId).once('value');
+                    const posts = postsSnapshot.val();
+                    
+                    if (posts) {
+                        for (let postId in posts) {
+                            const post = posts[postId];
+                            post.userId = friendId;
+                            post.id = postId;
+                            allPosts.push(post);
+                        }
+                    }
+                }
+                
+                // Sort by timestamp (newest first)
+                allPosts.sort((a, b) => b.timestamp - a.timestamp);
+                
+                // Display posts
+                if (allPosts.length === 0) {
+                    postsList.innerHTML = `
+                        <div class="text-center py-8 text-gray-500">
+                            <i class="fas fa-newspaper text-2xl mb-3 opacity-50"></i>
+                            <p class="text-sm">কোন পোস্ট পাওয়া যায়নি</p>
+                            <p class="text-xs mt-1">প্রথম পোস্ট করুন অথবা বন্ধুদের অনুসরণ করুন</p>
+                        </div>
+                    `;
+                    return;
+                }
+                
+                postsList.innerHTML = '';
+                
+                for (let post of allPosts) {
+                    const postElement = await createPostElement(post, platform);
+                    postsList.appendChild(postElement);
+                }
+                
+            } catch (error) {
+                console.error('Error loading feed:', error);
+                postsList.innerHTML = `
+                    <div class="text-center py-8 text-gray-500">
+                        <i class="fas fa-exclamation-triangle text-2xl mb-3 opacity-50"></i>
+                        <p class="text-sm">পোস্ট লোড করতে সমস্যা হয়েছে</p>
+                    </div>
+                `;
+            }
+        }
+
+        async function loadProfilePosts(platform, userId) {
+            const postsContainer = document.getElementById(`${platform}-profile-posts`);
+            
+            try {
+                const postsSnapshot = await database.ref('posts/' + userId).once('value');
+                const posts = postsSnapshot.val();
+                
+                if (!posts || Object.keys(posts).length === 0) {
+                    postsContainer.innerHTML = `
+                        <div class="text-center py-8 text-gray-500">
+                            <i class="fas fa-newspaper text-2xl mb-3 opacity-50"></i>
+                            <p class="text-sm">কোন পোস্ট পাওয়া যায়নি</p>
+                        </div>
+                    `;
+                    return;
+                }
+                
+                // Convert to array and sort by timestamp
+                let postsArray = [];
+                for (let postId in posts) {
+                    const post = posts[postId];
+                    post.userId = userId;
+                    post.id = postId;
+                    postsArray.push(post);
+                }
+                
+                postsArray.sort((a, b) => b.timestamp - a.timestamp);
+                
+                // Display posts
+                postsContainer.innerHTML = '';
+                
+                for (let post of postsArray) {
+                    const postElement = await createPostElement(post, platform);
+                    postsContainer.appendChild(postElement);
+                }
+                
+            } catch (error) {
+                console.error('Error loading profile posts:', error);
+                postsContainer.innerHTML = `
+                    <div class="text-center py-8 text-gray-500">
+                        <i class="fas fa-exclamation-triangle text-2xl mb-3 opacity-50"></i>
+                        <p class="text-sm">পোস্ট লোড করতে সমস্যা হয়েছে</p>
+                    </div>
+                `;
+            }
+        }
+
+        async function createPostElement(post, platform) {
+            // Get user data
+            const userSnapshot = await database.ref('users/' + post.userId).once('value');
+            const user = userSnapshot.val();
+            
+            const element = document.createElement('div');
+            element.className = 'bg-white rounded-xl border border-gray-200 p-4 mb-4 post-card shadow-sm';
+            
+            const userInitial = user.name ? user.name.charAt(0).toUpperCase() : 'U';
+            const time = new Date(post.timestamp).toLocaleString('bn-BD', {
+                hour: '2-digit',
+                minute: '2-digit',
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric'
+            });
+            
+            // Get likes count
+            const likesSnapshot = await database.ref(`postLikes/${post.id}`).once('value');
+            const likes = likesSnapshot.val();
+            const likesCount = likes ? Object.keys(likes).length : 0;
+            
+            // Get comments count
+            const commentsSnapshot = await database.ref(`postComments/${post.id}`).once('value');
+            const comments = commentsSnapshot.val();
+            const commentsCount = comments ? Object.keys(comments).length : 0;
+            
+            // Check if current user liked this post
+            let isLiked = false;
+            if (currentUser && likes && likes[currentUser.uid]) {
+                isLiked = true;
+            }
+            
+            element.innerHTML = `
+                <div class="flex items-center mb-3">
+                    <div class="w-10 h-10 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-white font-semibold mr-3">
+                        ${userInitial}
+                    </div>
+                    <div class="flex-1">
+                        <h4 class="font-semibold text-gray-800">${user.name || 'User'}</h4>
+                        <p class="text-xs text-gray-500">${time}</p>
+                    </div>
+                </div>
+                
+                <div class="mb-4">
+                    <p class="text-gray-800 whitespace-pre-line">${post.content}</p>
+                </div>
+                
+                <div class="flex items-center justify-between text-sm text-gray-500">
+                    <div class="flex items-center space-x-4">
+                        <button onclick="togglePostLike('${post.id}', '${platform}')" 
+                                class="flex items-center space-x-1 like-btn ${isLiked ? 'active text-red-500' : 'text-gray-500'} hover:text-red-600 transition touch-button">
+                            <i class="fas ${isLiked ? 'fa-heart' : 'fa-heart'}"></i>
+                            <span>${likesCount}</span>
+                        </button>
+                        <button onclick="showCommentModal('${post.id}', '${user.name || 'User'}')" 
+                                class="flex items-center space-x-1 text-gray-500 hover:text-blue-600 transition touch-button">
+                            <i class="fas fa-comment"></i>
+                            <span>${commentsCount}</span>
+                        </button>
+                        <button onclick="sharePost('${post.id}')" 
+                                class="flex items-center space-x-1 text-gray-500 hover:text-green-600 transition touch-button">
+                            <i class="fas fa-share"></i>
+                            <span>শেয়ার</span>
+                        </button>
+                    </div>
+                </div>
+            `;
+            
+            return element;
+        }
+
+        async function createMobilePost() {
+            const postInput = document.getElementById('mobile-post-input');
+            await createPost(postInput, 'mobile');
+        }
+
+        async function createDesktopPost() {
+            const postInput = document.getElementById('desktop-post-input');
+            await createPost(postInput, 'desktop');
+        }
+
+        async function createNewPost(platform) {
+            let content = '';
+            if (platform === 'mobile') {
+                content = document.getElementById('mobile-post-input').value.trim();
+            } else {
+                content = document.getElementById('desktop-post-input').value.trim();
+            }
+            
+            if (!content) {
+                const contentInput = prompt('আপনার পোস্ট লিখুন:');
+                if (!contentInput || !contentInput.trim()) return;
+                content = contentInput.trim();
+            }
+            
+            await createPost({ value: content }, platform);
+        }
+
+        async function createPost(inputElement, platform) {
+            const content = inputElement.value.trim();
+            
+            if (!content) {
+                alert('পোস্ট লিখুন');
+                return;
+            }
+            
+            if (!currentUser) return;
+            
+            try {
+                const post = {
+                    content: content,
+                    userId: currentUser.uid,
+                    timestamp: Date.now(),
+                    likes: 0,
+                    comments: 0
+                };
+                
+                // Save post
+                const postRef = database.ref('posts/' + currentUser.uid).push();
+                await postRef.set(post);
+                
+                // Clear input
+                inputElement.value = '';
+                
+                // Reload feed
+                if (platform === 'mobile') {
+                    loadFeed('mobile');
+                    if (currentProfileUser === currentUser.uid) {
+                        loadProfilePosts('mobile', currentUser.uid);
+                    }
+                } else {
+                    loadFeed('desktop');
+                    if (currentProfileUser === currentUser.uid) {
+                        loadProfilePosts('desktop', currentUser.uid);
+                    }
+                }
+                
+                // Update post count in stats
+                if (currentProfileUser === currentUser.uid) {
+                    if (isMobile) {
+                        loadProfileStats('mobile', currentUser.uid);
+                    } else {
+                        loadProfileStats('desktop', currentUser.uid);
+                    }
+                }
+                
+                alert('পোস্ট করা হয়েছে');
+                
+            } catch (error) {
+                console.error('Error creating post:', error);
+                alert('পোস্ট করতে সমস্যা হয়েছে');
+            }
+        }
+
+        async function togglePostLike(postId, platform) {
+            if (!currentUser) return;
+            
+            try {
+                const likeRef = database.ref(`postLikes/${postId}/${currentUser.uid}`);
+                const snapshot = await likeRef.once('value');
+                
+                if (snapshot.exists()) {
+                    // Unlike
+                    await likeRef.remove();
+                } else {
+                    // Like
+                    await likeRef.set({
+                        userId: currentUser.uid,
+                        timestamp: Date.now()
+                    });
+                }
+                
+                // Reload feed/profile posts
+                if (platform === 'mobile') {
+                    if (currentMobileTab === 'feed') {
+                        loadFeed('mobile');
+                    } else if (currentProfileUser) {
+                        loadProfilePosts('mobile', currentProfileUser);
+                    }
+                } else {
+                    if (currentDesktopTab === 'feed') {
+                        loadFeed('desktop');
+                    } else if (currentProfileUser) {
+                        loadProfilePosts('desktop', currentProfileUser);
+                    }
+                }
+                
+            } catch (error) {
+                console.error('Error toggling like:', error);
+            }
+        }
+
+        async function loadComments(postId) {
+            const commentsList = document.getElementById('post-comments-list');
+            
+            try {
+                const commentsSnapshot = await database.ref(`postComments/${postId}`).once('value');
+                const comments = commentsSnapshot.val();
+                
+                if (!comments || Object.keys(comments).length === 0) {
+                    commentsList.innerHTML = `
+                        <div class="text-center py-8 text-gray-500">
+                            <i class="fas fa-comments text-2xl mb-3 opacity-50"></i>
+                            <p class="text-sm">কোন মন্তব্য নেই</p>
+                            <p class="text-xs mt-1">প্রথম মন্তব্য করুন</p>
+                        </div>
+                    `;
+                    return;
+                }
+                
+                // Convert to array and sort by timestamp
+                let commentsArray = [];
+                for (let commentId in comments) {
+                    comments[commentId].id = commentId;
+                    commentsArray.push(comments[commentId]);
+                }
+                
+                commentsArray.sort((a, b) => a.timestamp - b.timestamp);
+                
+                // Display comments
+                commentsList.innerHTML = '';
+                
+                for (let comment of commentsArray) {
+                    const commentElement = await createCommentElement(comment);
+                    commentsList.appendChild(commentElement);
+                }
+                
+                // Scroll to bottom
+                setTimeout(() => {
+                    commentsList.scrollTop = commentsList.scrollHeight;
+                }, 100);
+                
+            } catch (error) {
+                console.error('Error loading comments:', error);
+                commentsList.innerHTML = `
+                    <div class="text-center py-8 text-gray-500">
+                        <i class="fas fa-exclamation-triangle text-2xl mb-3 opacity-50"></i>
+                        <p class="text-sm">মন্তব্য লোড করতে সমস্যা হয়েছে</p>
+                    </div>
+                `;
+            }
+        }
+
+        async function createCommentElement(comment) {
+            // Get user data
+            const userSnapshot = await database.ref('users/' + comment.userId).once('value');
+            const user = userSnapshot.val();
+            
+            const element = document.createElement('div');
+            element.className = 'flex items-start space-x-3';
+            
+            const userInitial = user.name ? user.name.charAt(0).toUpperCase() : 'U';
+            const time = new Date(comment.timestamp).toLocaleTimeString('bn-BD', {
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+            
+            element.innerHTML = `
+                <div class="w-8 h-8 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-white font-semibold text-xs flex-shrink-0">
+                    ${userInitial}
+                </div>
+                <div class="flex-1">
+                    <div class="bg-gray-100 rounded-xl p-3">
+                        <div class="flex items-center justify-between mb-1">
+                            <h5 class="font-semibold text-gray-800 text-sm">${user.name || 'User'}</h5>
+                            <span class="text-xs text-gray-500">${time}</span>
+                        </div>
+                        <p class="text-gray-700 text-sm">${comment.content}</p>
+                    </div>
+                </div>
+            `;
+            
+            return element;
+        }
+
+        async function postComment() {
+            if (!currentUser || !currentPostForComments) return;
+            
+            const commentInput = document.getElementById('comment-input');
+            const content = commentInput.value.trim();
+            
+            if (!content) {
+                alert('মন্তব্য লিখুন');
+                return;
+            }
+            
+            try {
+                const comment = {
+                    content: content,
+                    userId: currentUser.uid,
+                    timestamp: Date.now(),
+                    postId: currentPostForComments
+                };
+                
+                // Save comment
+                await database.ref(`postComments/${currentPostForComments}`).push().set(comment);
+                
+                // Clear input
+                commentInput.value = '';
+                
+                // Reload comments
+                loadComments(currentPostForComments);
+                
+                // Update comment count in feed
+                if (isMobile && currentMobileTab === 'feed') {
+                    loadFeed('mobile');
+                } else if (isDesktop && currentDesktopTab === 'feed') {
+                    loadFeed('desktop');
+                }
+                
+            } catch (error) {
+                console.error('Error posting comment:', error);
+                alert('মন্তব্য করতে সমস্যা হয়েছে');
+            }
+        }
+
+        function sharePost(postId) {
+            const shareUrl = `${window.location.origin}?post=${postId}`;
+            
+            if (navigator.share) {
+                navigator.share({
+                    title: 'ChatApp পোস্ট',
+                    text: 'এই পোস্টটি দেখুন',
+                    url: shareUrl
+                });
+            } else {
+                // Fallback for desktop
+                navigator.clipboard.writeText(shareUrl);
+                alert('লিংক কপি করা হয়েছে!');
+            }
+        }
+
+        function startChatWithUser(userId) {
+            // This function would open chat with the user
+            // For now, it just shows a message
+            alert('চ্যাট ফাংশন শীঘ্রই আসছে!');
+            
+            // In a real implementation, you would call:
+            // openChat(userId, userData, platform);
+        }
+
+        // ==================== Firebase Functions ====================
+        async function handleLogin() {
+            const email = document.getElementById('login-email').value.trim();
+            const password = document.getElementById('login-password').value.trim();
+            
+            if (!email || !password) {
+                alert('ইমেইল এবং পাসওয়ার্ড দিন');
+                return;
+            }
+            
+            try {
+                const userCredential = await auth.signInWithEmailAndPassword(email, password);
+                currentUser = userCredential.user;
+                await updateUserInDatabase(email);
+                showChatInterface();
+            } catch (error) {
+                console.error('Login error:', error);
+                alert('লগইন ব্যর্থ: ' + error.message);
+            }
+        }
+
+        async function handleSignup() {
+            const name = document.getElementById('signup-name').value.trim();
+            const email = document.getElementById('signup-email').value.trim();
+            const password = document.getElementById('signup-password').value.trim();
+            
+            if (!name || !email || !password) {
+                alert('সকল তথ্য দিন');
+                return;
+            }
+            
+            if (password.length < 6) {
+                alert('পাসওয়ার্ড ন্যূনতম ৬ অক্ষর হতে হবে');
+                return;
+            }
+            
+            try {
+                const userCredential = await auth.createUserWithEmailAndPassword(email, password);
+                currentUser = userCredential.user;
+                
+                // Save user to database
+                await database.ref('users/' + currentUser.uid).set({
+                    name: name,
+                    email: email,
+                    online: true,
+                    createdAt: Date.now()
+                });
+                
+                // Create initial profile
+                await database.ref('profiles/' + currentUser.uid).set({
+                    bio: '',
+                    location: '',
+                    createdAt: Date.now()
+                });
+                
+                showChatInterface();
+            } catch (error) {
+                console.error('Signup error:', error);
+                alert('নিবন্ধন ব্যর্থ: ' + error.message);
+            }
+        }
+
+        async function updateUserInDatabase(email) {
+            if (!currentUser) return;
+            
+            const userRef = database.ref('users/' + currentUser.uid);
+            const snapshot = await userRef.once('value');
+            
+            if (!snapshot.exists()) {
+                await userRef.set({
+                    email: email,
+                    name: email.split('@')[0],
+                    online: true,
+                    createdAt: Date.now()
+                });
+                
+                // Create initial profile
+                await database.ref('profiles/' + currentUser.uid).set({
+                    bio: '',
+                    location: '',
+                    createdAt: Date.now()
+                });
+            } else {
+                await userRef.update({ online: true });
+            }
+        }
+
+        async function handleLogout() {
+            if (currentUser) {
+                await database.ref('users/' + currentUser.uid + '/online').set(false);
+            }
+            
+            await auth.signOut();
+            currentUser = null;
+            currentChatUser = null;
+            currentProfileUser = null;
+            
+            document.getElementById('auth-screen').classList.remove('hidden');
+            document.getElementById('chat-screen').classList.add('hidden');
+            showLogin();
+        }
+
+        function showChatInterface() {
+            document.getElementById('auth-screen').classList.add('hidden');
+            document.getElementById('chat-screen').classList.remove('hidden');
+            
+            if (isMobile) {
+                document.getElementById('mobile-layout').classList.remove('hidden');
+                document.getElementById('desktop-layout').classList.add('hidden');
+                showMobileSidebar();
+                showMobileTab('friends');
+            } else {
+                document.getElementById('mobile-layout').classList.add('hidden');
+                document.getElementById('desktop-layout').classList.remove('hidden');
+                showDesktopTab('friends');
+            }
+            
+            // Load initial data
+            loadFriends(isMobile ? 'mobile' : 'desktop');
+            loadAllUsers(isMobile ? 'mobile' : 'desktop');
+            
+            // Listen for friend requests
+            listenForFriendRequests();
+        }
+
+        // ==================== Friend System Functions ====================
+        async function loadFriends(platform) {
+            if (!currentUser) return;
+            
+            const friendsList = document.getElementById(`${platform}-friends-list`);
+            const noFriends = document.getElementById(`${platform}-no-friends`);
+            
+            try {
+                // Get user's friends
+                const friendsRef = database.ref('friends/' + currentUser.uid);
+                const snapshot = await friendsRef.once('value');
+                const friends = snapshot.val();
+                
+                if (!friends || Object.keys(friends).length === 0) {
+                    friendsList.innerHTML = `
+                        <div class="text-center py-8 text-gray-500" id="${platform}-no-friends">
+                            <i class="fas fa-user-friends text-2xl mb-3 opacity-50"></i>
+                            <p class="text-sm">কোন বন্ধু পাওয়া যায়নি</p>
+                            <button onclick="show${platform === 'mobile' ? 'Mobile' : 'Desktop'}Tab('search')" class="text-blue-500 text-sm mt-2 hover:underline touch-button">
+                                নতুন বন্ধু খুঁজুন
+                            </button>
+                        </div>
+                    `;
+                    return;
+                }
+                
+                friendsList.innerHTML = '';
+                
+                // Get friend details
+                for (let friendId in friends) {
+                    if (friends[friendId].status === 'accepted') {
+                        const userSnapshot = await database.ref('users/' + friendId).once('value');
+                        const user = userSnapshot.val();
+                        
+                        if (user) {
+                            const friendElement = createFriendElement(friendId, user, platform);
+                            friendsList.appendChild(friendElement);
+                        }
+                    }
+                }
+                
+                // Check if any friends were added
+                if (friendsList.children.length === 0) {
+                    friendsList.innerHTML = `
+                        <div class="text-center py-8 text-gray-500" id="${platform}-no-friends">
+                            <i class="fas fa-user-friends text-2xl mb-3 opacity-50"></i>
+                            <p class="text-sm">কোন বন্ধু পাওয়া যায়নি</p>
+                            <button onclick="show${platform === 'mobile' ? 'Mobile' : 'Desktop'}Tab('search')" class="text-blue-500 text-sm mt-2 hover:underline touch-button">
+                                নতুন বন্ধু খুঁজুন
+                            </button>
+                        </div>
+                    `;
+                }
+                
+            } catch (error) {
+                console.error('Error loading friends:', error);
+                friendsList.innerHTML = `
+                    <div class="text-center py-8 text-gray-500">
+                        <i class="fas fa-exclamation-triangle text-2xl mb-3 opacity-50"></i>
+                        <p class="text-sm">বন্ধু লোড করতে সমস্যা হয়েছে</p>
+                    </div>
+                `;
+            }
+        }
+
+        function createFriendElement(friendId, friend, platform) {
+            const element = document.createElement('div');
+            element.className = 'flex items-center p-3 hover:bg-gray-100 rounded-lg cursor-pointer active:bg-gray-200 transition duration-200 touch-button';
+            
+            // Click to open chat
+            element.onclick = () => {
+                openChat(friendId, friend, platform);
+            };
+            
+            // Long press to view profile
+            element.addEventListener('contextmenu', (e) => {
+                e.preventDefault();
+                if (platform === 'mobile') {
+                    showMobileProfile(friendId);
+                } else {
+                    showDesktopProfile(friendId);
+                }
+            });
+            
+            const userInitial = friend.name ? friend.name.charAt(0).toUpperCase() : 'U';
+            const statusClass = friend.online ? 'status-online' : 'status-offline';
+            const statusText = friend.online ? 'অনলাইন' : 'অফলাইন';
+            
+            element.innerHTML = `
+                <div class="w-12 h-12 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-white font-semibold mr-3">
+                    ${userInitial}
+                </div>
+                <div class="flex-1 min-w-0">
+                    <h4 class="font-semibold text-gray-800 truncate">${friend.name || 'User'}</h4>
+                    <p class="text-sm text-gray-500 truncate">
+                        <span class="${statusClass}"></span>
+                        ${statusText}
+                    </p>
+                </div>
+            `;
+            
+            return element;
+        }
+
+        async function loadAllUsers(platform) {
+            if (!currentUser) return;
+            
+            const usersList = document.getElementById(`${platform}-users-list`);
+            const noUsers = document.getElementById(`${platform}-no-users`);
+            
+            try {
+                // Get all users
+                const usersRef = database.ref('users');
+                const snapshot = await usersRef.once('value');
+                const users = snapshot.val();
+                
+                if (!users || Object.keys(users).length <= 1) {
+                    usersList.innerHTML = `
+                        <div class="text-center py-8 text-gray-500" id="${platform}-no-users">
+                            <i class="fas fa-users text-2xl mb-3 opacity-50"></i>
+                            <p class="text-sm">কোন ব্যবহারকারী পাওয়া যায়নি</p>
+                        </div>
+                    `;
+                    return;
+                }
+                
+                usersList.innerHTML = '';
+                
+                // Get current user's friends
+                const friendsRef = database.ref('friends/' + currentUser.uid);
+                const friendsSnapshot = await friendsRef.once('value');
+                const friends = friendsSnapshot.val();
+                
+                for (let userId in users) {
+                    if (userId !== currentUser.uid) {
+                        const user = users[userId];
+                        const isFriend = friends && friends[userId];
+                        
+                        // Only show users who are not already friends
+                        if (!isFriend || friends[userId].status !== 'accepted') {
+                            const userElement = createUserElement(userId, user, platform, isFriend);
+                            usersList.appendChild(userElement);
+                        }
+                    }
+                }
+                
+                if (usersList.children.length === 0) {
+                    usersList.innerHTML = `
+                        <div class="text-center py-8 text-gray-500" id="${platform}-no-users">
+                            <i class="fas fa-users text-2xl mb-3 opacity-50"></i>
+                            <p class="text-sm">সকল ব্যবহারকারী ইতিমধ্যে আপনার বন্ধু</p>
+                        </div>
+                    `;
+                }
+                
+            } catch (error) {
+                console.error('Error loading users:', error);
+                usersList.innerHTML = `
+                    <div class="text-center py-8 text-gray-500">
+                        <i class="fas fa-exclamation-triangle text-2xl mb-3 opacity-50"></i>
+                        <p class="text-sm">ব্যবহারকারী লোড করতে সমস্যা হয়েছে</p>
+                    </div>
+                `;
+            }
+            
+            // Setup search functionality
+            setupSearch(`${platform}-search`, `${platform}-users-list`, `${platform}-no-users`);
+        }
+
+        function createUserElement(userId, user, platform, isFriend) {
+            const element = document.createElement('div');
+            element.className = 'flex items-center justify-between p-3 hover:bg-gray-100 rounded-lg active:bg-gray-200 transition duration-200 touch-button';
+            
+            // Click to view profile
+            element.onclick = () => {
+                if (platform === 'mobile') {
+                    showMobileProfile(userId);
+                } else {
+                    showDesktopProfile(userId);
+                }
+            };
+            
+            const userInitial = user.name ? user.name.charAt(0).toUpperCase() : 'U';
+            const statusClass = user.online ? 'status-online' : 'status-offline';
+            const statusText = user.online ? 'অনলাইন' : 'অফলাইন';
+            
+            let buttonHtml = '';
+            let buttonAction = '';
+            
+            if (isFriend) {
+                const status = isFriend.status;
+                if (status === 'pending') {
+                    buttonHtml = `<span class="text-sm text-yellow-600 font-medium">পেন্ডিং</span>`;
+                } else if (status === 'requested') {
+                    buttonHtml = `<span class="text-sm text-blue-600 font-medium">রিকোয়েস্ট পাঠানো</span>`;
+                }
+            } else {
+                buttonHtml = `
+                    <button onclick="event.stopPropagation(); sendFriendRequest('${userId}', '${platform}')" 
+                            class="text-sm bg-blue-500 text-white px-3 py-1 rounded-lg hover:bg-blue-600 transition duration-200 touch-button">
+                        <i class="fas fa-user-plus mr-1"></i> বন্ধু যুক্ত করুন
+                    </button>
+                `;
+            }
+            
+            element.innerHTML = `
+                <div class="flex items-center flex-1 min-w-0">
+                    <div class="w-12 h-12 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-white font-semibold mr-3">
+                        ${userInitial}
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <h4 class="font-semibold text-gray-800 truncate">${user.name || 'User'}</h4>
+                        <p class="text-sm text-gray-500 truncate">
+                            <span class="${statusClass}"></span>
+                            ${statusText}
+                        </p>
+                    </div>
+                </div>
+                <div class="ml-2">
+                    ${buttonHtml}
+                </div>
+            `;
+            
+            return element;
+        }
+
+        async function sendFriendRequest(friendId, platform) {
+            if (!currentUser) return;
+            
+            try {
+                // Send friend request to the other user
+                await database.ref(`friendRequests/${friendId}/${currentUser.uid}`).set({
+                    from: currentUser.uid,
+                    timestamp: Date.now(),
+                    status: 'pending'
+                });
+                
+                // Add to user's sent requests
+                await database.ref(`friends/${currentUser.uid}/${friendId}`).set({
+                    status: 'requested',
+                    timestamp: Date.now()
+                });
+                
+                alert('ফ্রেন্ড রিকোয়েস্ট পাঠানো হয়েছে');
+                
+                // Reload users list
+                loadAllUsers(platform);
+                
+                // Update request badge
+                updateRequestBadge();
+                
+            } catch (error) {
+                console.error('Error sending friend request:', error);
+                alert('রিকোয়েস্ট পাঠানো ব্যর্থ');
+            }
+        }
+
+        async function loadFriendRequests() {
+            if (!currentUser) return;
+            
+            const mobileRequestsList = document.getElementById('mobile-requests-list');
+            const desktopRequestsList = document.getElementById('desktop-requests-list');
+            
+            try {
+                // Get friend requests for current user
+                const requestsRef = database.ref(`friendRequests/${currentUser.uid}`);
+                const snapshot = await requestsRef.once('value');
+                const requests = snapshot.val();
+                
+                // Update mobile view
+                updateRequestsList('mobile', mobileRequestsList, requests);
+                
+                // Update desktop view
+                updateRequestsList('desktop', desktopRequestsList, requests);
+                
+            } catch (error) {
+                console.error('Error loading friend requests:', error);
+            }
+        }
+
+        function updateRequestsList(platform, container, requests) {
+            if (!requests || Object.keys(requests).length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-8 text-gray-500" id="${platform}-no-requests">
+                        <i class="fas fa-user-plus text-2xl mb-3 opacity-50"></i>
+                        <p class="text-sm">কোন রিকোয়েস্ট পাওয়া যায়নি</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            container.innerHTML = '';
+            
+            // Process each request
+            for (let requestId in requests) {
+                const request = requests[requestId];
+                if (request.status === 'pending') {
+                    createRequestElement(platform, container, requestId, request);
+                }
+            }
+            
+            if (container.children.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-8 text-gray-500" id="${platform}-no-requests">
+                        <i class="fas fa-user-plus text-2xl mb-3 opacity-50"></i>
+                        <p class="text-sm">কোন রিকোয়েস্ট পাওয়া যায়নি</p>
+                    </div>
+                `;
+            }
+        }
+
+        async function createRequestElement(platform, container, requestId, request) {
+            // Get user details
+            const userSnapshot = await database.ref('users/' + requestId).once('value');
+            const user = userSnapshot.val();
+            
+            if (!user) return;
+            
+            const element = document.createElement('div');
+            element.className = 'flex items-center justify-between p-4 bg-white rounded-lg border border-gray-200 mb-3';
+            
+            const userInitial = user.name ? user.name.charAt(0).toUpperCase() : 'U';
+            const time = new Date(request.timestamp).toLocaleString('bn-BD', {
+                hour: '2-digit',
+                minute: '2-digit',
+                day: 'numeric',
+                month: 'short'
+            });
+            
+            element.innerHTML = `
+                <div class="flex items-center flex-1 min-w-0">
+                    <div class="w-12 h-12 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-white font-semibold mr-3">
+                        ${userInitial}
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <h4 class="font-semibold text-gray-800 truncate">${user.name || 'User'}</h4>
+                        <p class="text-sm text-gray-500 truncate">ফ্রেন্ড রিকোয়েস্ট</p>
+                        <p class="text-xs text-gray-400 mt-1">${time}</p>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-2 ml-3">
+                    <button onclick="acceptFriendRequest('${requestId}', '${platform}')" 
+                            class="text-sm bg-green-500 text-white px-3 py-2 rounded-lg hover:bg-green-600 transition duration-200 touch-button">
+                        <i class="fas fa-check mr-1"></i> গ্রহণ
+                    </button>
+                    <button onclick="rejectFriendRequest('${requestId}', '${platform}')" 
+                            class="text-sm bg-red-500 text-white px-3 py-2 rounded-lg hover:bg-red-600 transition duration-200 touch-button">
+                        <i class="fas fa-times mr-1"></i> প্রত্যাখ্যান
+                    </button>
+                </div>
+            `;
+            
+            container.appendChild(element);
+        }
+
+        async function acceptFriendRequest(friendId, platform) {
+            if (!currentUser) return;
+            
+            try {
+                // Remove from friend requests
+                await database.ref(`friendRequests/${currentUser.uid}/${friendId}`).remove();
+                
+                // Add to user's friends list
+                await database.ref(`friends/${currentUser.uid}/${friendId}`).set({
+                    status: 'accepted',
+                    timestamp: Date.now()
+                });
+                
+                // Add to other user's friends list
+                await database.ref(`friends/${friendId}/${currentUser.uid}`).set({
+                    status: 'accepted',
+                    timestamp: Date.now()
+                });
+                
+                // Remove from other user's sent requests if exists
+                await database.ref(`friendRequests/${friendId}/${currentUser.uid}`).remove();
+                
+                // Reload requests and friends list
+                loadFriendRequests();
+                loadFriends('mobile');
+                loadFriends('desktop');
+                
+                // Update badge
+                updateRequestBadge();
+                
+                // Update profile stats if viewing profile
+                if (currentProfileUser && (currentProfileUser === friendId || currentProfileUser === currentUser.uid)) {
+                    if (isMobile) {
+                        loadProfileStats('mobile', currentProfileUser);
+                    } else {
+                        loadProfileStats('desktop', currentProfileUser);
+                    }
+                }
+                
+            } catch (error) {
+                console.error('Error accepting friend request:', error);
+                alert('রিকোয়েস্ট গ্রহণ করতে সমস্যা হয়েছে');
+            }
+        }
+
+        async function rejectFriendRequest(friendId, platform) {
+            if (!currentUser) return;
+            
+            try {
+                // Remove from friend requests
+                await database.ref(`friendRequests/${currentUser.uid}/${friendId}`).remove();
+                
+                // Remove from other user's sent requests
+                await database.ref(`friends/${friendId}/${currentUser.uid}`).remove();
+                
+                // Reload requests
+                loadFriendRequests();
+                
+                // Update badge
+                updateRequestBadge();
+                
+            } catch (error) {
+                console.error('Error rejecting friend request:', error);
+                alert('রিকোয়েস্ট প্রত্যাখ্যান করতে সমস্যা হয়েছে');
+            }
+        }
+
+        function listenForFriendRequests() {
+            if (!currentUser) return;
+            
+            const requestsRef = database.ref(`friendRequests/${currentUser.uid}`);
+            requestsRef.on('value', (snapshot) => {
+                updateRequestBadge();
+            });
+        }
+
+        function updateRequestBadge() {
+            if (!currentUser) return;
+            
+            const requestsRef = database.ref(`friendRequests/${currentUser.uid}`);
+            requestsRef.once('value').then((snapshot) => {
+                const requests = snapshot.val();
+                let pendingCount = 0;
+                
+                if (requests) {
+                    for (let requestId in requests) {
+                        if (requests[requestId].status === 'pending') {
+                            pendingCount++;
+                        }
+                    }
+                }
+                
+                // Update mobile badge
+                const mobileBadge = document.getElementById('mobile-request-badge');
+                if (mobileBadge) {
+                    if (pendingCount > 0) {
+                        mobileBadge.textContent = pendingCount;
+                        mobileBadge.classList.remove('hidden');
+                    } else {
+                        mobileBadge.classList.add('hidden');
+                    }
+                }
+                
+                // Update desktop badge
+                const desktopBadge = document.getElementById('desktop-request-badge');
+                if (desktopBadge) {
+                    if (pendingCount > 0) {
+                        desktopBadge.textContent = pendingCount;
+                        desktopBadge.classList.remove('hidden');
+                    } else {
+                        desktopBadge.classList.add('hidden');
+                    }
+                }
+            });
+        }
+
+        function setupSearch(searchInputId, userListId, noUsersId) {
+            const searchInput = document.getElementById(searchInputId);
+            if (!searchInput) return;
+            
+            searchInput.addEventListener('input', function() {
+                const searchTerm = this.value.toLowerCase();
+                const userElements = document.querySelectorAll(`#${userListId} > div`);
+                const noUsers = document.getElementById(noUsersId);
+                let hasVisibleUsers = false;
+                
+                userElements.forEach(userElement => {
+                    const userName = userElement.querySelector('h4').textContent.toLowerCase();
+                    if (userName.includes(searchTerm)) {
+                        userElement.style.display = 'flex';
+                        hasVisibleUsers = true;
+                    } else {
+                        userElement.style.display = 'none';
+                    }
+                });
+                
+                if (noUsers) {
+                    noUsers.style.display = hasVisibleUsers ? 'none' : 'block';
+                }
+            });
+        }
+
+        // ==================== Chat Functions ====================
+        function openChat(userId, user, platform) {
+            currentChatUser = { id: userId, ...user };
+            
+            if (isMobile) {
+                // Update mobile chat header
+                document.getElementById('mobile-chat-name').textContent = user.name || 'User';
+                document.getElementById('mobile-chat-status').textContent = user.online ? 'অনলাইন' : 'অফলাইন';
+                document.getElementById('mobile-chat-avatar').textContent = (user.name || 'U').charAt(0).toUpperCase();
+                
+                // Enable message input
+                document.getElementById('mobile-message-input').disabled = false;
+                document.getElementById('mobile-send-btn').disabled = false;
+                
+                // Switch to chat view
+                document.getElementById('mobile-sidebar').classList.add('hidden');
+                document.getElementById('mobile-requests-panel').classList.add('hidden');
+                document.getElementById('mobile-profile-panel').classList.add('hidden');
+                document.getElementById('mobile-chat').classList.remove('hidden');
+                
+                // Load messages
+                setupChat(userId, 'mobile-messages', 'mobile-typing-indicator', 'mobile-typing-user', 'mobile-message-input');
+            } else {
+                // Update desktop chat header
+                document.getElementById('desktop-chat-name').textContent = user.name || 'User';
+                document.getElementById('desktop-chat-status').textContent = user.online ? 'অনলাইন' : 'অফলাইন';
+                document.getElementById('desktop-chat-avatar').textContent = (user.name || 'U').charAt(0).toUpperCase();
+                
+                // Enable message input
+                document.getElementById('desktop-message-input').disabled = false;
+                document.getElementById('desktop-send-btn').disabled = false;
+                
+                // Switch to chat view
+                hideDesktopFriendRequests();
+                hideDesktopProfile();
+                
+                // Load messages
+                setupChat(userId, 'desktop-messages', 'desktop-typing-indicator', 'desktop-typing-user', 'desktop-message-input');
+            }
+        }
+
+        function setupChat(userId, messagesId, typingId, typingUserId, messageInputId) {
+            // Clear previous messages
+            document.getElementById(messagesId).innerHTML = '';
+            
+            // Clear previous listeners
+            if (messagesRef) messagesRef.off();
+            if (typingRef) typingRef.off();
+            
+            // Load messages
+            messagesRef = database.ref('messages/' + currentUser.uid + '/' + userId);
+            messagesRef.on('child_added', (snapshot) => {
+                const message = snapshot.val();
+                displayMessage(message, messagesId);
+            });
+            
+            // Listen for typing indicator
+            typingRef = database.ref('typing/' + userId + '/' + currentUser.uid);
+            typingRef.on('value', (snapshot) => {
+                const isTyping = snapshot.val();
+                const typingIndicator = document.getElementById(typingId);
+                
+                if (isTyping) {
+                    document.getElementById(typingUserId).textContent = (currentChatUser.name || 'User') + ' টাইপিং করছে...';
+                    typingIndicator.classList.remove('hidden');
+                } else {
+                    typingIndicator.classList.add('hidden');
+                }
+            });
+            
+            // Setup typing detection
+            const messageInput = document.getElementById(messageInputId);
+            if (messageInput) {
+                messageInput.addEventListener('input', handleTyping.bind(null, userId));
+            }
+            
+            // Scroll to bottom
+            setTimeout(() => {
+                const container = isMobile ? 
+                    document.getElementById('mobile-messages-container') : 
+                    document.getElementById('desktop-messages-container');
+                if (container) {
+                    container.scrollTop = container.scrollHeight;
+                }
+            }, 100);
+        }
+
+        function displayMessage(message, messagesId) {
+            const messagesContainer = document.getElementById(messagesId);
+            const isOwnMessage = message.sender === currentUser.uid;
+            
+            // Remove placeholder if exists
+            const placeholder = messagesContainer.querySelector('.text-center');
+            if (placeholder) {
+                placeholder.remove();
+            }
+            
+            const messageElement = document.createElement('div');
+            messageElement.className = `chat-bubble flex ${isOwnMessage ? 'justify-end' : 'justify-start'}`;
+            
+            const time = new Date(message.timestamp).toLocaleTimeString('bn-BD', { 
+                hour: '2-digit', 
+                minute: '2-digit'
+            });
+            
+            messageElement.innerHTML = `
+                <div class="max-w-[80%] px-4 py-3 rounded-2xl ${isOwnMessage ? 'bg-blue-500 text-white rounded-br-none' : 'bg-white text-gray-800 border border-gray-200 rounded-bl-none'} shadow-sm">
+                    <p class="break-words">${message.text}</p>
+                    <p class="text-xs mt-2 ${isOwnMessage ? 'text-blue-100' : 'text-gray-500'} text-right">${time}</p>
+                </div>
+            `;
+            
+            messagesContainer.appendChild(messageElement);
+            
+            // Scroll to bottom
+            setTimeout(() => {
+                const container = isMobile ? 
+                    document.getElementById('mobile-messages-container') : 
+                    document.getElementById('desktop-messages-container');
+                if (container) {
+                    container.scrollTop = container.scrollHeight;
+                }
+            }, 50);
+        }
+
+        function handleTyping(userId) {
+            if (typingRef) {
+                // Set typing status
+                database.ref('typing/' + currentUser.uid + '/' + userId).set(true);
+                
+                // Clear previous timeout
+                if (typingTimeout) {
+                    clearTimeout(typingTimeout);
+                }
+                
+                // Clear typing status after 2 seconds
+                typingTimeout = setTimeout(() => {
+                    database.ref('typing/' + currentUser.uid + '/' + userId).set(false);
+                }, 2000);
+            }
+        }
+
+        function sendMobileMessage() {
+            const messageInput = document.getElementById('mobile-message-input');
+            sendMessage(messageInput, 'mobile-message-input');
+        }
+
+        function sendDesktopMessage() {
+            const messageInput = document.getElementById('desktop-message-input');
+            sendMessage(messageInput, 'desktop-message-input');
+        }
+
+        async function sendMessage(inputElement, inputId) {
+            const messageText = inputElement.value.trim();
+            
+            if (!messageText || !currentChatUser) {
+                return;
+            }
+            
+            // Check if they are friends
+            const friendsRef = database.ref('friends/' + currentUser.uid + '/' + currentChatUser.id);
+            const snapshot = await friendsRef.once('value');
+            const friendship = snapshot.val();
+            
+            if (!friendship || friendship.status !== 'accepted') {
+                alert('শুধুমাত্র বন্ধুদের সাথে মেসেজ আদান-প্রদান করতে পারবেন');
+                return;
+            }
+            
+            try {
+                const message = {
+                    text: messageText,
+                    sender: currentUser.uid,
+                    timestamp: Date.now()
+                };
+                
+                // Save message for sender
+                await database.ref('messages/' + currentUser.uid + '/' + currentChatUser.id).push(message);
+                
+                // Save message for receiver
+                await database.ref('messages/' + currentChatUser.id + '/' + currentUser.uid).push(message);
+                
+                // Clear input
+                inputElement.value = '';
+                
+                // Clear typing status
+                if (typingRef) {
+                    database.ref('typing/' + currentUser.uid + '/' + currentChatUser.id).set(false);
+                }
+                
+                // Focus back to input
+                inputElement.focus();
+                
+            } catch (error) {
+                console.error('Error sending message:', error);
+                alert('বার্তা পাঠানো ব্যর্থ');
+            }
+        }
+
+        // ==================== Event Listeners ====================
+        document.addEventListener('DOMContentLoaded', function() {
+            // Enter key for sending messages
+            document.getElementById('mobile-message-input')?.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    sendMobileMessage();
+                }
+            });
+            
+            document.getElementById('desktop-message-input')?.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    sendDesktopMessage();
+                }
+            });
+            
+            // Enter key for posts
+            document.getElementById('mobile-post-input')?.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    createMobilePost();
+                }
+            });
+            
+            document.getElementById('desktop-post-input')?.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    createDesktopPost();
+                }
+            });
+            
+            // Enter key for auth forms
+            const authInputs = ['login-email', 'login-password', 'signup-name', 'signup-email', 'signup-password'];
+            authInputs.forEach(id => {
+                const element = document.getElementById(id);
+                if (element) {
+                    element.addEventListener('keypress', (e) => {
+                        if (e.key === 'Enter') {
+                            e.preventDefault();
+                            if (id.startsWith('login')) {
+                                handleLogin();
+                            } else {
+                                handleSignup();
+                            }
+                        }
+                    });
+                }
+            });
+            
+            // Check if user is already logged in
+            auth.onAuthStateChanged(user => {
+                if (user) {
+                    currentUser = user;
+                    showChatInterface();
+                    
+                    // Update online status
+                    database.ref('users/' + user.uid + '/online').set(true);
+                    
+                    // Set offline on disconnect
+                    database.ref('.info/connected').on('value', (snapshot) => {
+                        if (snapshot.val() === false) return;
+                        database.ref('users/' + user.uid + '/online').onDisconnect().set(false);
+                    });
+                } else {
+                    document.getElementById('auth-screen').classList.remove('hidden');
+                    document.getElementById('chat-screen').classList.add('hidden');
+                }
+            });
+            
+            // Close modals on outside click
+            const modals = ['profile-edit-modal', 'post-comment-modal'];
+            modals.forEach(modalId => {
+                const modal = document.getElementById(modalId);
+                if (modal) {
+                    modal.addEventListener('click', (e) => {
+                        if (e.target === modal) {
+                            if (modalId === 'profile-edit-modal') {
+                                hideProfileEditModal();
+                            } else if (modalId === 'post-comment-modal') {
+                                hideCommentModal();
+                            }
+                        }
+                    });
+                }
+            });
+            
+            // Check URL for post sharing
+            const urlParams = new URLSearchParams(window.location.search);
+            const sharedPostId = urlParams.get('post');
+            if (sharedPostId) {
+                // In a real app, you would show the post modal here
+                console.log('Shared post ID:', sharedPostId);
+                // showPostModal(sharedPostId);
+            }
+        });
+    </script>
+</body>
+</html>
